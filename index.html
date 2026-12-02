@@ -1602,7 +1602,9 @@
       // All tappable words on the page, in order (same split as the render below),
       // so a tap knows its neighbours: "se comió" -> comerse.
       const pageWords = React.useMemo(
-        () => pageText.flatMap(item => item.text.split(/\s+/).filter(Boolean)),
+        () => Array.isArray(pageText)
+          ? pageText.flatMap(item => String(item.text || '').split(/\s+/).filter(Boolean))
+          : [],
         [pageText]
       );
       const cleanToken = (w) => (w || '').replace(/[.,;:!?¿¡"'()«»]/g, '').trim().toLowerCase();
