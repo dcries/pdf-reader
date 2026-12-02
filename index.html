@@ -116,6 +116,363 @@
     };
   </script>
 
+  <!-- Improved dictionary lookup: reflexive verbs, attached pronouns, more tenses.
+       Replaces window.lookupSpanishDictionary defined above (same data). -->
+  <script>
+    // ===== Improved lookup engine (v2) =====
+    // Adds: reflexive/pronominal verbs (comerse, irse, quedarse...), pronouns
+    // attached to verbs (comérselo, levántate, dámelo, diciéndole), "se/me/te"
+    // before the verb (se comió), future/conditional/subjunctive endings,
+    // stem-changing verbs (pide, durmió, sintió), spelling changes (busqué,
+    // conozco, leyó), and a few fixes for gaps in the big word list.
+    (function () {
+      const dict = window.__offlineDictionary;
+
+      // Hand-checked fixes for common words the big list gets wrong or lacks.
+      const fixes = {
+        "te": "you / yourself", "os": "you all / yourselves", "les": "to them / to you all",
+        "ti": "you", "mí": "me", "me": "me / myself", "se": "himself / herself / itself / themselves (or: one, passive)",
+        "nos": "us / ourselves", "fue": "was / went (ser / ir)", "fui": "was / went (ser / ir)",
+        "fuimos": "were / went (ser / ir)", "fueron": "were / went (ser / ir)", "fuiste": "were / went (ser / ir)",
+        "la": "the / her / it", "los": "the / them", "las": "the / them", "le": "to him / to her / to you",
+        "vino": "came (venir) / wine", "coma": "eat (comer, subjunctive) / comma",
+        "haz": "do! / make! (hacer)", "pon": "put! (poner)", "ven": "come! (venir)", "ten": "have! (tener)",
+        "sal": "leave! (salir) / salt", "di": "say! (decir) / I gave (dar)", "ve": "go! (ir) / sees (ver)",
+        "sé": "I know (saber) / be! (ser)", "dé": "give (dar, subjunctive)"
+      };
+
+      // Pronominal verbs: the reflexive form has its own meaning.
+      const pronominal = {
+        "comerse": "to eat up / eat (all of)", "beberse": "to drink up / down", "tomarse": "to take / have (a drink, time)",
+        "irse": "to leave / go away", "marcharse": "to leave / go away", "quedarse": "to stay / remain; to be left",
+        "dormirse": "to fall asleep", "morirse": "to die (be dying)", "llevarse": "to take away; to get along",
+        "ponerse": "to put on; to become", "volverse": "to become; to turn around", "hacerse": "to become",
+        "convertirse": "to turn into / become", "parecerse": "to look like / resemble", "darse": "to give oneself (darse cuenta = to realize)",
+        "sentirse": "to feel (emotionally/physically)", "encontrarse": "to be (located); to meet; to feel",
+        "acordarse": "to remember", "olvidarse": "to forget", "enterarse": "to find out", "darse cuenta": "to realize",
+        "equivocarse": "to be mistaken / make a mistake", "preocuparse": "to worry", "quejarse": "to complain",
+        "burlarse": "to make fun of", "reírse": "to laugh", "sonreírse": "to smile", "llamarse": "to be called / named",
+        "negarse": "to refuse", "despedirse": "to say goodbye", "casarse": "to get married", "enamorarse": "to fall in love",
+        "enojarse": "to get angry", "enfadarse": "to get angry", "divertirse": "to have fun", "aburrirse": "to get bored",
+        "cansarse": "to get tired", "asustarse": "to get scared", "alegrarse": "to be glad", "sorprenderse": "to be surprised",
+        "tratarse": "to be about (se trata de)", "fijarse": "to notice / pay attention", "acercarse": "to approach / come closer",
+        "alejarse": "to move away", "quitarse": "to take off (clothes)", "probarse": "to try on", "ducharse": "to shower",
+        "bañarse": "to bathe / swim", "peinarse": "to comb one's hair", "afeitarse": "to shave", "cepillarse": "to brush (teeth/hair)",
+        "maquillarse": "to put on makeup", "sentarse": "to sit down", "levantarse": "to get up", "acostarse": "to go to bed / lie down",
+        "despertarse": "to wake up", "vestirse": "to get dressed", "desvestirse": "to get undressed", "lavarse": "to wash (oneself)",
+        "mudarse": "to move (house)", "caerse": "to fall down", "romperse": "to break (get broken)", "perderse": "to get lost",
+        "saberse": "to know by heart", "creerse": "to think oneself / believe (fully)", "imaginarse": "to imagine",
+        "atreverse": "to dare", "arrepentirse": "to regret / repent", "echarse": "to lie down; (echarse a) to start to",
+        "meterse": "to get into; to meddle", "ocuparse": "to take care of", "dedicarse": "to devote oneself / work as",
+        "portarse": "to behave", "comportarse": "to behave", "detenerse": "to stop", "pararse": "to stop; to stand up",
+        "moverse": "to move", "acostumbrarse": "to get used to", "apurarse": "to hurry", "apresurarse": "to hurry",
+        "apoderarse": "to take over / seize", "asomarse": "to lean out / peek out", "esconderse": "to hide",
+        "ocultarse": "to hide", "juntarse": "to get together", "reunirse": "to meet / gather", "hallarse": "to be (found)",
+        "encargarse": "to be in charge of / take care of", "interesarse": "to be interested", "decidirse": "to make up one's mind",
+        "volverse loco": "to go crazy", "calmarse": "to calm down", "tranquilizarse": "to calm down", "callarse": "to be quiet / shut up",
+        "darse prisa": "to hurry", "fiarse": "to trust", "quedarse con": "to keep", "salirse": "to leak; to leave (a path)",
+        "venirse": "to come (over / along)", "llevarse bien": "to get along well", "hacerse daño": "to hurt oneself",
+        "ponerse a": "to start to", "acabarse": "to run out / come to an end", "terminarse": "to run out / end",
+        "olerse": "to suspect", "figurarse": "to imagine / suppose", "suponerse": "to be supposed", "pelearse": "to fight / argue",
+        "abrazarse": "to hug (each other)", "besarse": "to kiss (each other)", "conocerse": "to know / meet each other",
+        "verse": "to see each other; to look (seem)", "escaparse": "to escape / run away", "lanzarse": "to throw oneself / launch into",
+        "tirarse": "to throw oneself / jump", "dirigirse": "to head toward; to address", "referirse": "to refer to",
+        "quemarse": "to burn oneself / get burned", "cortarse": "to cut oneself", "mojarse": "to get wet", "secarse": "to dry off",
+        "matarse": "to kill oneself / die (in accident)", "suicidarse": "to commit suicide", "rendirse": "to give up / surrender",
+        "sentirse mal": "to feel bad", "ahogarse": "to drown / choke", "agacharse": "to crouch / bend down",
+        "arrodillarse": "to kneel", "inclinarse": "to lean / bow", "estirarse": "to stretch", "girarse": "to turn around",
+        "darse la vuelta": "to turn around", "volverse atrás": "to back out", "fugarse": "to run away / escape",
+        "atragantarse": "to choke", "emborracharse": "to get drunk", "enfermarse": "to get sick", "curarse": "to recover / heal",
+        "mejorarse": "to get better", "acostarse con": "to sleep with", "apoyarse": "to lean on", "agarrarse": "to hold on",
+        "aferrarse": "to cling to", "asegurarse": "to make sure", "confundirse": "to get confused", "darse por vencido": "to give up",
+        "jactarse": "to boast", "atenerse": "to abide by", "adueñarse": "to take possession of", "antojarse": "to fancy / feel like"
+      };
+
+      const CLITICS = ["nos", "les", "los", "las", "me", "te", "se", "os", "le", "lo", "la"];
+      const REFLEXIVE = new Set(["me", "te", "se", "nos", "os"]);
+      const IRREG_IMPERATIVE = { "haz": "hacer", "pon": "poner", "ven": "venir", "ten": "tener", "sal": "salir",
+        "di": "decir", "ve": "ir", "sé": "ser", "da": "dar", "dé": "dar", "ponga": "poner", "haga": "hacer",
+        "diga": "decir", "venga": "venir", "tenga": "tener", "salga": "salir", "vaya": "ir", "vayan": "ir",
+        "vámo": "ir", "vamo": "ir", "id": "ir", "esté": "estar", "deja": "dejar", "toma": "tomar" };
+
+      // Own-property lookup so words like "constructor" don't hit Object.prototype
+      const own = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k) ? obj[k] : undefined;
+      const stripAccents = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+      // Remove written accents but keep ñ / ü distinct
+      const unaccent = (s) => s.replace(/á/g, 'a').replace(/é/g, 'e').replace(/í/g, 'i').replace(/ó/g, 'o').replace(/ú/g, 'u');
+
+      // A dictionary value is usable if it isn't just the word echoed back
+      // (the big list has a few thousand of those) and isn't truncated junk.
+      const isTruncated = (v) => (v.match(/\(/g) || []).length > (v.match(/\)/g) || []).length;
+      const get = (w) => {
+        if (own(fixes, w)) return fixes[w];
+        const v = own(dict, w);
+        if (!v || isTruncated(v)) return null;
+        return v;   // echoes like color=color are real cognates, keep them
+      };
+      // For guessed verb roots, ignore echoes (they cause false matches)
+      const getStrict = (w) => { const v = get(w); return v && v !== w ? v : null; };
+      // Last-resort: entries with a cut-off "(" note, cleaned up
+      const getLoose = (w) => {
+        const v = own(dict, w);
+        if (!v || v === w) return null;
+        return v.replace(/\s*\([^)]*$/, '').trim() || null;
+      };
+      // ser/ir share preterite forms
+      const SER_IR = new Set(['fue','fui','fuiste','fuimos','fuisteis','fueron','fuera','fueras','fuéramos','fueran','fuese','fuesen']);
+      // Verbs where "se lo/la" means "it to him/her", not reflexive
+      const DITRANSITIVE = new Set(['dar','decir','traer','mandar','enviar','explicar','mostrar','enseñar','contar','pedir',
+        'preguntar','devolver','prestar','entregar','regalar','dejar','pasar','vender','comprar','escribir','leer','ofrecer']);
+      const isVerbGloss = (v) => /^to\s/i.test(v);
+      const isInfinitive = (w) => /(ar|er|ir|ír)$/.test(w);
+
+      // Undo stem changes: ie->e, ue->o (and u for jugar), i->e, u->o, y->i.
+      const stemVariants = (stem) => {
+        const out = new Set([stem]);
+        const swapLast = (from, to) => {
+          const i = stem.lastIndexOf(from);
+          if (i >= 0) out.add(stem.slice(0, i) + to + stem.slice(i + from.length));
+        };
+        swapLast('ie', 'e'); swapLast('ue', 'o'); swapLast('ue', 'u'); swapLast('i', 'e'); swapLast('u', 'o');
+        // spelling changes before endings
+        if (stem.endsWith('qu')) out.add(stem.slice(0, -2) + 'c');   // busqué -> busc
+        if (stem.endsWith('gu')) out.add(stem.slice(0, -2) + 'g');   // llegué -> lleg
+        if (stem.endsWith('c')) out.add(stem.slice(0, -1) + 'z');    // empecé -> empez
+        if (stem.endsWith('zc')) out.add(stem.slice(0, -2) + 'c');   // conozco -> conoc
+        if (stem.endsWith('j')) out.add(stem.slice(0, -1) + 'g');    // escojo -> escog
+        if (stem.endsWith('g')) out.add(stem.slice(0, -1));          // tengo/salgo -> ten/sal
+        return [...out];
+      };
+
+      // Infinitive candidates for a conjugated form (no pronouns attached).
+      // [ending, infinitive endings]; longest endings first.
+      const ENDINGS = [
+        // future / conditional: built on the infinitive itself
+        ['ríamos', ['r']], ['ríais', ['r']], ['rían', ['r']], ['rías', ['r']], ['ría', ['r']],
+        ['réis', ['r']], ['remos', ['r']], ['rán', ['r']], ['rás', ['r']], ['ré', ['r']], ['rá', ['r']],
+        // imperfect subjunctive
+        ['áramos', ['ar']], ['ásemos', ['ar']], ['iéramos', ['er', 'ir']], ['iésemos', ['er', 'ir']],
+        ['yéramos', ['er', 'ir']], ['arais', ['ar']], ['ierais', ['er', 'ir']],
+        ['aran', ['ar']], ['aras', ['ar']], ['ara', ['ar']], ['asen', ['ar']], ['ase', ['ar']],
+        ['ieran', ['er', 'ir']], ['ieras', ['er', 'ir']], ['iera', ['er', 'ir']], ['iesen', ['er', 'ir']], ['iese', ['er', 'ir']],
+        ['yeran', ['er', 'ir']], ['yera', ['er', 'ir']],
+        // gerund / participle
+        ['ando', ['ar']], ['iendo', ['er', 'ir']], ['yendo', ['er', 'ir']],
+        ['ados', ['ar']], ['adas', ['ar']], ['ada', ['ar']], ['ado', ['ar']],
+        ['idos', ['er', 'ir']], ['idas', ['er', 'ir']], ['ida', ['er', 'ir']], ['ido', ['er', 'ir']],
+        // preterite
+        ['asteis', ['ar']], ['isteis', ['er', 'ir']], ['aron', ['ar']], ['ieron', ['er', 'ir']], ['yeron', ['er', 'ir']],
+        ['aste', ['ar']], ['iste', ['er', 'ir']], ['imos', ['er', 'ir']],
+        ['ió', ['er', 'ir']], ['yó', ['er', 'ir']], ['ó', ['ar']], ['é', ['ar']], ['í', ['er', 'ir']],
+        // imperfect
+        ['ábamos', ['ar']], ['abais', ['ar']], ['aban', ['ar']], ['abas', ['ar']], ['aba', ['ar']],
+        ['íamos', ['er', 'ir']], ['íais', ['er', 'ir']], ['ían', ['er', 'ir']], ['ías', ['er', 'ir']], ['ía', ['er', 'ir']],
+        // present indicative + present subjunctive
+        ['amos', ['ar', 'er', 'ir']], ['emos', ['er', 'ar']], ['éis', ['er', 'ar']], ['áis', ['ar', 'er', 'ir']], ['ís', ['ir']],
+        ['an', ['ar', 'er', 'ir']], ['en', ['er', 'ir', 'ar']], ['as', ['ar', 'er', 'ir']], ['es', ['er', 'ir', 'ar']],
+        ['a', ['ar', 'er', 'ir']], ['e', ['er', 'ir', 'ar']], ['o', ['ar', 'er', 'ir']]
+      ];
+
+      const verbCandidates = (word) => {
+        const out = [];
+        for (const [end, infs] of ENDINGS) {
+          if (!word.endsWith(end) || word.length - end.length < 2) continue;
+          const stem = word.slice(0, -end.length);
+          if (end.startsWith('r') && ['ría','rías','ríamos','ríais','rían','ré','rás','rá','remos','réis','rán'].includes(end)) {
+            // future/conditional: stem + 'r' should be an infinitive
+            out.push(stem + 'r');
+            // irregular futures: tendr-, saldr-, pondr-, vendr-, podr-, sabr-, habr-, querr-, har-, dir-, cabr-
+            const irr = { 'tend': 'tener', 'sald': 'salir', 'pond': 'poner', 'vend': 'venir', 'pod': 'poder',
+              'sab': 'saber', 'hab': 'haber', 'quer': 'querer', 'ha': 'hacer', 'di': 'decir', 'cab': 'caber', 'val': 'valer' };
+            const s = stem.endsWith('d') || stem.endsWith('b') || stem.endsWith('r') ? stem : stem;
+            if (irr[s]) out.push(irr[s]);
+            if (s.endsWith('r') && irr[s.slice(0, -1)]) out.push(irr[s.slice(0, -1)]);
+            continue;
+          }
+          for (const v of stemVariants(stem)) for (const inf of infs) out.push(v + inf);
+          // reír/oír-type: stem + 'ír'
+          if (infs.includes('ir')) out.push(stem + 'ír');
+          // leer/caer/creer: le-yó -> leer
+          if (end.startsWith('y')) out.push(stem + 'er', stem + 'ír', stem + 'uir');
+        }
+        return [...new Set(out)];
+      };
+
+      const irregularRoot = (w) => {
+        const t = window.__irregularVerbForms;
+        const r = own(t, w) || own(t, unaccent(w)) || own(IRREG_IMPERATIVE, w);
+        if (r) return r;
+        // Irregular imperfect subjunctive is built on the preterite
+        // "ellos" form: tuviera -> tuvieron, dijera -> dijeron, diera -> dieron
+        const m = unaccent(w).match(/^(.+)(ramos|semos|rais|seis|ras|ses|ran|sen|ra|se)$/);
+        if (m && own(t, m[1] + 'ron')) return t[m[1] + 'ron'];
+        return null;
+      };
+
+      // Resolve a bare verb form to {inf, gloss}; prefers candidates whose
+      // gloss looks like a verb ("to ...").
+      const resolveVerb = (w) => {
+        if (isInfinitive(w) && get(w)) return { inf: w, gloss: get(w) };
+        const irr = irregularRoot(w);
+        if (irr && get(irr)) return { inf: irr, gloss: get(irr) };
+        let fallback = null;
+        for (const c of verbCandidates(w)) {
+          const g = getStrict(c);
+          if (!g) continue;
+          if (isVerbGloss(g)) return { inf: c, gloss: g };
+          if (!fallback) fallback = { inf: c, gloss: g };
+        }
+        return fallback;
+      };
+
+      // Peel up to two attached pronouns: comérselo -> comer + se + lo
+      const splitClitics = (word) => {
+        const results = [];
+        const peel = (w, acc) => {
+          if (acc.length) results.push({ base: w, clitics: acc.slice() });
+          if (acc.length >= 2) return;
+          for (const c of CLITICS) {
+            if (w.endsWith(c) && w.length - c.length >= 2) peel(w.slice(0, -c.length), [c, ...acc]);
+          }
+        };
+        peel(word, []);
+        return results;
+      };
+
+      // A base left after peeling pronouns must look like a form that
+      // takes attached pronouns: infinitive, gerund, or imperative.
+      const resolveCliticBase = (base, hadAccent) => {
+        let b = unaccent(base);
+        if (b.endsWith('mo') && hadAccent) b = b + 's';           // vámonos / sentémonos (lost -s)
+        if (isInfinitive(b) && get(b)) return { inf: b, gloss: get(b) };
+        if (/[aei]$/.test(b) && get(b + 'r') && (hadAccent || /os$/.test(base) === false)) {
+          // mira -> mirar, levanta -> levantar, senta(os) -> sentar
+          const g = get(b + 'r');
+          if (g) return { inf: b + 'r', gloss: g };
+        }
+        if (isInfinitive(b) && get(b.replace(/ir$/, 'ír'))) return { inf: b.replace(/ir$/, 'ír'), gloss: get(b.replace(/ir$/, 'ír')) };
+        if (/(ando|iendo|yendo)$/.test(b)) return resolveVerb(b);
+        if (own(IRREG_IMPERATIVE, base) || own(IRREG_IMPERATIVE, b)) {
+          const inf = own(IRREG_IMPERATIVE, base) || own(IRREG_IMPERATIVE, b);
+          return get(inf) ? { inf, gloss: get(inf) } : null;
+        }
+        // vosotros imperative: sentaos -> senta -> sentar
+        // Regular imperatives (mira, come, siéntate) - only trusted when the
+        // written accent shows a pronoun was attached, or base is a/e-final verb
+        if (hadAccent || /[ae]$/.test(b)) {
+          if (/[aei]$/.test(b)) {
+            const r = resolveVerb(b);
+            if (r && isVerbGloss(r.gloss)) return r;
+          }
+        }
+        return null;
+      };
+
+      const reflexiveOf = (inf, pron, hasObject) => {
+        if (!pron || !REFLEXIVE.has(pron)) return null;
+        if (pron === 'se' && hasObject && DITRANSITIVE.has(inf)) return null;
+        const key = inf + 'se';
+        if (own(pronominal, key)) return { key, gloss: pronominal[key] };
+        if (get(key) && get(key) !== get(inf)) return { key, gloss: get(key) };
+        return null;
+      };
+
+      const fmt = (gloss, note) => note ? gloss + ' (' + note + ')' : gloss;
+
+      // Main lookup. prevWords (optional) = up to two words before the tapped
+      // one, so "se comió" / "se lo comió" can be recognised as comerse.
+      window.lookupSpanishDictionary = function (raw, prevWords) {
+        const word = (raw || '').toLowerCase();
+        if (!word) return null;
+        const prev = (prevWords || []).map(w => (w || '').toLowerCase().replace(/[.,;:!?¿¡"'()«»—–-]/g, ''));
+
+        // 1. Reflexive infinitive typed out: comerse, irse, acordarse
+        if (/(ar|er|ir|ír)se$/.test(word)) {
+          if (own(pronominal, word)) return fmt(pronominal[word], word);
+          const g = get(word);
+          if (g) return g;
+          const inf = word.slice(0, -2);
+          if (get(inf)) return fmt(get(inf) + ' (oneself)', inf + ' + se');
+        }
+
+        // 2. Pronoun before a conjugated verb: "se comió", "se lo comió", "me voy"
+        const nearPron = REFLEXIVE.has(prev[0]) ? prev[0]
+          : (['lo', 'la', 'los', 'las', 'le', 'les'].includes(prev[0]) && REFLEXIVE.has(prev[1])) ? prev[1] : null;
+        if (nearPron) {
+          const hasObject = nearPron !== prev[0];
+          const cands = [];
+          if (SER_IR.has(word)) cands.push('ir');
+          const irr = irregularRoot(word);
+          if (irr) cands.push(irr);
+          cands.push(...verbCandidates(word));
+          for (const c of cands) {
+            const r = reflexiveOf(c, nearPron, hasObject);
+            if (r) return fmt(r.gloss, r.key + ': ' + (hasObject ? prev[1] + ' ' + prev[0] : nearPron) + ' ' + word);
+          }
+        }
+
+        // 3. Exact match (with fixes applied, echoes filtered)
+        const exact = get(word) || getLoose(word);
+        if (exact) return exact;
+        if (get(unaccent(word)) && word !== unaccent(word) && !/[áéíóú]$/.test(word)) return get(unaccent(word));
+
+        // 4. Irregular verb table
+        const irr = irregularRoot(word);
+        if (irr && get(irr)) return fmt(get(irr), irr);
+
+        // 5. Pronouns attached to the end: comérselo, levántate, dámelo, diciéndole
+        const hadAccent = /[áéíóú]/.test(word);
+        const parses = [];
+        for (const { base, clitics } of splitClitics(word)) {
+          const v = resolveCliticBase(base, hadAccent);
+          if (!v) continue;
+          const b = unaccent(base);
+          const nonFinite = isInfinitive(b) || /(ando|iendo|yendo)$/.test(b);
+          // With an imperative, "me" is never reflexive (dame = give me)
+          const pron = clitics.find(c => REFLEXIVE.has(c) && (nonFinite || c !== 'me'));
+          const r = reflexiveOf(v.inf, pron, clitics.length > 1);
+          let text;
+          if (r) {
+            const others = clitics.filter(c => c !== pron);
+            text = fmt(r.gloss, r.key + (others.length ? ' + ' + others.join(' + ') : ''));
+          } else {
+            text = fmt(v.gloss, v.inf + ' + ' + clitics.join(' + '));
+          }
+          parses.push({ text, score: (r ? 10 : 0) + clitics.length });
+        }
+        if (parses.length) {
+          parses.sort((a, b) => b.score - a.score);
+          return parses[0].text;
+        }
+
+        // 6. Plurals / gender
+        for (const cand of window.__morphologyCandidates(word)) {
+          const g = get(cand);
+          if (g) return g;
+        }
+
+        // 7. Conjugated forms (all tenses, stem changes)
+        const v = resolveVerb(word);
+        if (v) return fmt(v.gloss, v.inf);
+
+        // 8. Last resort: entries with a cut-off note
+        for (const cand of window.__morphologyCandidates(word)) {
+          const g = getLoose(cand);
+          if (g) return g;
+        }
+        return null;
+      };
+
+      // Short gloss for word-by-word view: first sense only, trimmed.
+      window.shortGloss = function (raw, prevWords) {
+        const full = window.lookupSpanishDictionary(raw, prevWords);
+        if (!full) return null;
+        const main = full.split(' (')[0].split(/[\/;,]/)[0].trim();
+        return main.length > 28 ? main.slice(0, 27) + '…' : main;
+      };
+    })();
+  </script>
+
   <!-- In-browser offline translation model (Xenova/opus-mt-es-en via transformers.js) -->
   <script type="module">
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
@@ -1206,7 +1563,7 @@
       };
 
       // Offline dictionary lookups are provided by window.lookupSpanishDictionary()
-      // (20,000-word dictionary + irregular verb table + conjugation/plural stripping,
+      // (~54,700-word dictionary + irregular verb table + reflexive/pronoun handling,
       // defined in the plain <script> block in <head> - see comments there).
 
       // Lazily load (or return the cached) in-browser translation model.
@@ -1242,9 +1599,20 @@
         }
       };
 
+      // All tappable words on the page, in order (same split as the render below),
+      // so a tap knows its neighbours: "se comió" -> comerse.
+      const pageWords = React.useMemo(
+        () => pageText.flatMap(item => item.text.split(/\s+/).filter(Boolean)),
+        [pageText]
+      );
+      const cleanToken = (w) => (w || '').replace(/[.,;:!?¿¡"'()«»]/g, '').trim().toLowerCase();
+      const prevWordsAt = (idx) => (typeof idx === 'number' && idx >= 0)
+        ? [cleanToken(pageWords[idx - 1]), cleanToken(pageWords[idx - 2])]
+        : [];
+
       // Translate word - strictly uses whichever mode the user has chosen.
       // No automatic switching or silent fallback between AI Model and Dictionary.
-      const handleWordClick = async (word, event) => {
+      const handleWordClick = async (word, event, wordIndex) => {
         event.stopPropagation();
         
         const cleanWord = word.replace(/[.,;:!?¿¡"'()]/g, '').trim().toLowerCase();
@@ -1254,7 +1622,7 @@
 
         if (!translationMode) {
           setTranslation({
-            word: cleanWord,
+            word: cleanWord, idx: wordIndex,
             translation: 'Choose a translation mode (AI Model or Dictionary) in settings first.',
             x: rect.left, y: rect.top, width: rect.width, height: rect.height
           });
@@ -1263,9 +1631,9 @@
         }
 
         if (translationMode === 'dictionary') {
-          const offlineTranslation = window.lookupSpanishDictionary(cleanWord);
+          const offlineTranslation = window.lookupSpanishDictionary(cleanWord, prevWordsAt(wordIndex));
           setTranslation({
-            word: cleanWord,
+            word: cleanWord, idx: wordIndex,
             translation: offlineTranslation || 'Not in dictionary.',
             x: rect.left, y: rect.top, width: rect.width, height: rect.height
           });
@@ -1275,7 +1643,7 @@
 
         // translationMode === 'model'
         setTranslation({
-          word: cleanWord,
+          word: cleanWord, idx: wordIndex,
           translation: translatorRef.current ? 'Translating...' : 'Loading AI translator (first time only)…',
           x: rect.left,
           y: rect.top,
@@ -1308,8 +1676,16 @@
       };
 
       // Extract the sentence containing a given word from the page text
-      const extractSentenceContaining = (word) => {
-        // Join all text items into one string
+      const extractSentenceContaining = (word, idx) => {
+        // Prefer the sentence around the exact word that was tapped
+        if (typeof idx === 'number' && pageWords[idx]) {
+          const ends = (w) => /[.!?…]["'»)]*$/.test(w);
+          let start = idx, end = idx;
+          while (start > 0 && !ends(pageWords[start - 1]) && idx - start < 60) start--;
+          while (end < pageWords.length - 1 && !ends(pageWords[end]) && end - idx < 60) end++;
+          return pageWords.slice(start, end + 1).join(' ');
+        }
+        // Fallback: first sentence that contains the word
         const fullText = pageText.map(item => item.text).join(' ');
         // Split into sentences on . ! ? — keep delimiter attached
         const sentences = fullText.match(/[^.!?¿¡]+[.!?]*/g) || [fullText];
@@ -1327,7 +1703,7 @@
           setSentenceTranslation('Sentence translation requires AI Model mode.');
           return;
         }
-        const sentence = extractSentenceContaining(translation.word);
+        const sentence = extractSentenceContaining(translation.word, translation.idx);
         if (!sentence) { setSentenceTranslation('Could not detect sentence.'); return; }
         setSentenceTranslation('loading');
         try {
@@ -1338,6 +1714,45 @@
         } catch (e) {
           console.log('AI Model unavailable for sentence translation:', e);
           setSentenceTranslation('AI Model unavailable on this device.');
+        }
+      };
+
+      // Dictionary mode, offline: gloss every word of the sentence.
+      const handleWordByWord = () => {
+        const sentence = extractSentenceContaining(translation.word, translation.idx);
+        if (!sentence) { setSentenceTranslation('Could not detect sentence.'); return; }
+        const words = sentence.split(/\s+/).filter(Boolean);
+        const rows = words.map((w, i) => {
+          const c = cleanToken(w);
+          const prev = [cleanToken(words[i - 1]), cleanToken(words[i - 2])];
+          return { es: w, en: c ? (window.shortGloss(c, prev) || '—') : '' };
+        }).filter(r => r.en);
+        setSentenceTranslation({ kind: 'gloss', sentence, rows });
+      };
+
+      // Dictionary mode, online: full sentence via the free MyMemory API.
+      // Only runs when the user taps the button; needs an internet connection.
+      const handleOnlineSentence = async () => {
+        const sentence = extractSentenceContaining(translation.word, translation.idx);
+        if (!sentence) { setSentenceTranslation('Could not detect sentence.'); return; }
+        if (!navigator.onLine) { setSentenceTranslation('No internet connection — try “Word by word” instead.'); return; }
+        setSentenceTranslation('loading');
+        try {
+          // API limit is 500 bytes per request
+          let q = sentence;
+          while (new TextEncoder().encode(q).length > 480) q = q.split(' ').slice(0, -1).join(' ');
+          const url = 'https://api.mymemory.translated.net/get?langpair=es|en&q=' + encodeURIComponent(q);
+          const res = await fetch(url);
+          const data = await res.json();
+          const text = data && data.responseData && data.responseData.translatedText;
+          if (data.quotaFinished || /MYMEMORY WARNING/i.test(text || '')) {
+            setSentenceTranslation('Daily free limit reached — try again tomorrow, or use “Word by word”.');
+          } else {
+            setSentenceTranslation({ kind: 'online', sentence: q, text: text || 'No translation found.' });
+          }
+        } catch (e) {
+          console.log('Online sentence translation failed:', e);
+          setSentenceTranslation('Couldn’t reach the translation service — try “Word by word”.');
         }
       };
 
@@ -1684,7 +2099,7 @@
                         )}
                         {translationMode === 'dictionary' && (
                           <div className={`text-xs ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>
-                            Word-only, instant, works on any device
+                            Instant, works on any device · sentences: word-by-word offline or full sentence online
                           </div>
                         )}
                       </div>
@@ -1822,14 +2237,15 @@
                                    fontSize === 'large' ? '1.25rem' : '1.5rem',
                           lineHeight: '1.75'
                         }}>
-                          {pageText.map((item, index) => (
+                          {(() => { let wordCounter = 0; return pageText.map((item, index) => (
                             <span key={index}>
                               {item.text.split(/(\s+)/).map((part, i) => {
                                 if (part.trim()) {
+                                  const wordIndex = wordCounter++;
                                   return (
                                     <span
                                       key={i}
-                                      onClick={(e) => handleWordClick(part, e)}
+                                      onClick={(e) => handleWordClick(part, e, wordIndex)}
                                       className={`cursor-pointer px-1 rounded transition-all inline-block ${
                                         darkMode
                                           ? 'hover:bg-blue-900 active:bg-blue-800'
@@ -1843,7 +2259,7 @@
                                 return <span key={i}>{part}</span>;
                               })}
                             </span>
-                          ))}
+                          )); })()}
                         </div>
                       )}
                     </div>
@@ -1943,6 +2359,55 @@
                 <div className={`text-lg font-semibold ${darkMode ? 'text-blue-400' : 'text-blue-600'}`}>{translation.translation}</div>
               </div>
 
+              {/* Dictionary mode: sentence help without the AI model.
+                  "Word by word" is fully offline; "Full sentence" is online
+                  and only runs when tapped. */}
+              {translationMode === 'dictionary' && (
+              <div className={`border-t ${darkMode ? 'border-gray-700' : 'border-gray-100'}`}>
+                {!sentenceTranslation ? (
+                  <div className="flex">
+                    <button
+                      onClick={handleWordByWord}
+                      className={`flex-1 px-3 py-2.5 text-sm text-left ${darkMode ? 'text-gray-400 active:bg-gray-700' : 'text-gray-500 active:bg-gray-100'}`}
+                    >Word by word</button>
+                    <button
+                      onClick={handleOnlineSentence}
+                      className={`flex-1 px-3 py-2.5 text-sm text-right border-l ${darkMode ? 'text-gray-400 border-gray-700 active:bg-gray-700' : 'text-gray-500 border-gray-100 active:bg-gray-100'}`}
+                    >Full sentence (online)</button>
+                  </div>
+                ) : sentenceTranslation === 'loading' ? (
+                  <div className={`px-4 py-3 flex items-center gap-2 text-sm ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                    <div className={`animate-spin rounded-full h-3 w-3 border-b-2 ${darkMode ? 'border-blue-400' : 'border-blue-600'}`}></div>
+                    Translating sentence…
+                  </div>
+                ) : (
+                  <div className="px-4 py-3">
+                    <div className={`text-xs font-medium mb-1 flex items-center justify-between ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                      <span>{sentenceTranslation.kind === 'gloss' ? 'Word by word' : 'Sentence'}</span>
+                      <button
+                        onClick={() => setSentenceTranslation(null)}
+                        className={`text-xs underline ${darkMode ? 'text-gray-600' : 'text-gray-400'}`}
+                      >hide</button>
+                    </div>
+                    {sentenceTranslation.kind === 'gloss' ? (
+                      <div className="overflow-y-auto" style={{ maxHeight: '180px' }}>
+                        {sentenceTranslation.rows.map((r, i) => (
+                          <div key={i} className="flex justify-between gap-3 text-sm leading-6">
+                            <span className={darkMode ? 'text-gray-300' : 'text-gray-800'}>{r.es}</span>
+                            <span className={`text-right ${darkMode ? 'text-blue-300' : 'text-blue-700'}`}>{r.en}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className={`text-sm leading-relaxed ${darkMode ? 'text-blue-300' : 'text-blue-700'}`}>
+                        {sentenceTranslation.kind === 'online' ? sentenceTranslation.text : sentenceTranslation}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              )}
+
               {/* Divider + sentence translation (AI Model mode only - the
                   dictionary is word-level, so this section is hidden entirely
                   when Dictionary mode is selected) */}
@@ -1980,7 +2445,7 @@
                       >hide</button>
                     </div>
                     <div className={`text-sm leading-relaxed ${darkMode ? 'text-blue-300' : 'text-blue-700'}`}>
-                      {sentenceTranslation}
+                      {typeof sentenceTranslation === 'string' ? sentenceTranslation : (sentenceTranslation.text || '')}
                     </div>
                   </div>
                 )}
